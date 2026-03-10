@@ -11,7 +11,7 @@ endif
 %.py:
 	@:
 
-.PHONY: check ruff mypy radon coverage security bandit pip-audit secrets fix audit criticality dead-code deps help
+.PHONY: check ruff mypy radon coverage security bandit pip-audit secrets types fix audit criticality dead-code deps help
 
 help:
 	@echo ""
@@ -20,6 +20,7 @@ help:
 	@echo "  make fix           auto-fix ruff violations and format"
 	@echo "  make audit         full project audit (criticality + dead code + deps)"
 	@echo "  make criticality   compute fan-in/fan-out/betweenness report"
+	@echo "  make types         check type annotation complexity"
 	@echo "  make dead-code     find unused functions and variables"
 	@echo "  make deps          check for missing/unused/transitive imports"
 	@echo ""
@@ -27,7 +28,7 @@ help:
 	@echo "  make check src/foo.py        same — positional shorthand"
 	@echo ""
 
-check: ruff mypy radon coverage security
+check: ruff mypy radon types coverage security
 	@echo ""
 	@echo "  All quality gates passed for $(FILE)"
 
@@ -83,6 +84,15 @@ radon:
 	@echo " radon — halstead effort (max 50,000 per function)"
 	@if echo "$(FILE)" | grep -qE '\.py$$|/$$'; then \
 		uv run python scripts/check_halstead.py $(FILE); \
+	else \
+		echo "Skipped (not a Python file)"; \
+	fi
+	@echo ""
+
+types:
+	@echo "▶ type annotation complexity"
+	@if echo "$(FILE)" | grep -qE '\.py$$|/$$'; then \
+		uv run python scripts/check_type_complexity.py $(FILE); \
 	else \
 		echo "Skipped (not a Python file)"; \
 	fi

@@ -83,3 +83,9 @@ ignore_names = ["test_*", "setUp", "tearDown"]
 [tool.bandit]
 targets = ["src"]
 skips = []
+
+[tool.check_type_complexity]
+max_nesting_depth = 2
+max_type_length = 40
+# Annotations exceeding either threshold must be replaced with a
+# dataclass, TypedDict, or TypeAlias. See CLAUDE.md for decision rules.

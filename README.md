@@ -181,6 +181,71 @@ constantly. If a dependency has a known vulnerability, the build fails.
 Prevents hardcoded credentials from landing in the repo. A `.secrets.baseline`
 file tracks reviewed false positives so the check does not produce noise.
 
+## Why type annotation complexity matters
+
+mypy enforces that type annotations exist and are correct. It does not enforce
+that they are comprehensible. An annotation like this passes every check:
+
+```python
+results: dict[str, list[dict[str, str]]] = data.get("results", {})
+```
+
+This is technically correct but architecturally wrong:
+
+- **No name** — the shape has implicit meaning that lives nowhere in code
+- **No validation** — no place to check required keys or value constraints
+- **No documentation** — no docstring, no place to describe the contract
+- **Propagation** — once in one function, the type spreads to all callers
+- **Opaque errors** — mypy says `dict[str, str]` instead of `Result.name`
+
+The correct version extracts the shape into a named type:
+
+```python
+@dataclass
+class Result:
+    name: str
+    value: str
+
+@dataclass
+class ResultSet:
+    results: list[Result]
+```
+
+What concretely improves:
+
+- The shape has a **name** that communicates intent
+- There is a **place for validation** — `__post_init__`, validators, or
+  factory methods
+- The type is **importable** — other modules reference `Result`, not an
+  anonymous dict shape
+- The type is **testable** — unit tests can construct and verify instances
+- mypy errors **refer to field names** (`Result.name`) instead of anonymous
+  `dict[str, str]`
+
+### When to use each approach
+
+**@dataclass** — use when you own the data shape. Dataclasses provide
+construction, validation, immutability (via `frozen=True`), and are the
+default choice for domain objects. They do not accept raw dicts as input.
+
+**TypedDict** — use when data arrives as a raw dict from an external source
+(JSON APIs, deserialized config files, third-party libraries). TypedDict
+provides structural typing compatible with dict while naming the expected keys.
+It does not provide validation or construction logic.
+
+**TypeAlias** — use when the type is genuinely primitive, used in exactly one
+place, and shallow enough to be obvious. Example:
+`type TagMap = dict[str, list[str]]`. If the same alias appears in multiple
+files, it has graduated to a dataclass.
+
+These are not interchangeable. A dataclass cannot substitute for TypedDict when
+the caller passes a raw dict. A TypeAlias does not provide a place for
+validation. Choosing the wrong one creates a different kind of tech debt.
+
+`scripts/check_type_complexity.py` enforces a nesting depth limit of 2 and a
+character length limit of 40. Annotations exceeding either threshold must be
+replaced with one of the named types above.
+
 ## Architectural awareness
 
 Most templates stop at linting. This one goes further.
@@ -238,7 +303,8 @@ the gates does not ship.
 └── scripts/
     ├── analyze_criticality.py   # Call graph → CRITICALITY.md
     ├── check_halstead.py        # Halstead metric checker
-    └── check_secrets.py         # Detect-secrets baseline comparison
+    ├── check_secrets.py         # Detect-secrets baseline comparison
+    └── check_type_complexity.py # Type annotation complexity checker
 ```
 
 Application code lives in `src/`. Tests live in `tests/`. Scripts in `scripts/`
@@ -252,6 +318,7 @@ support the quality gates and are not part of the application.
 | `make security`              | Run security gates only (bandit + pip-audit + detect-secrets)     |
 | `make check FILE=src/foo.py` | Run gates on a single file                                        |
 | `make check src/foo.py`      | Same as above — positional shorthand                              |
+| `make types`                 | Check type annotation complexity                                  |
 | `make fix`                   | Auto-fix ruff violations and format code                          |
 | `make fix FILE=src/foo.py`   | Auto-fix a single file                                            |
 | `make audit`                 | Full project audit (criticality + dead code + deps)               |

@@ -52,6 +52,51 @@ behavior change can break things in non-obvious ways.
 
 ---
 
+## Type annotation rules
+
+When a type annotation exceeds the complexity thresholds enforced by
+`scripts/check_type_complexity.py` (nesting depth > 2 or length > 40 chars),
+replace it with a named type using the following decision rules.
+
+### When to use each approach
+
+**@dataclass:**
+
+- Nesting depth > 2
+- Same dict shape appears in more than one place in the codebase
+- The dict has implied keys that are never documented
+- A reader cannot understand what the data means from the type alone
+
+**TypedDict:**
+
+- Data comes from or goes to JSON/dict-based external APIs
+- You cannot control construction (data arrives as a raw dict)
+- You need structural compatibility with dict
+
+**TypeAlias:**
+
+- The nested type is genuinely primitive and used in exactly one place
+- Example: `type TagMap = dict[str, list[str]]`  # shallow and obvious
+
+### Decision flowchart
+
+    Is the data coming from an external dict/JSON API?
+    ├── yes → TypedDict
+    └── no  → Is this shape used in more than one place?
+              ├── yes → @dataclass
+              └── no  → Is nesting depth > 2?
+                        ├── yes → @dataclass
+                        └── no  → TypeAlias is acceptable
+
+### Hard rules
+
+- Never write `dict[str, list[dict[str, str]]]` or deeper without a name
+- Never use `# type: ignore` to suppress a complex annotation error
+- When `check_type_complexity.py` fires, rethink the data shape — do not
+  just rewrite the annotation to be shorter
+
+---
+
 ## What you must never do
 
 - Never silence mypy errors with `# type: ignore` without a comment explaining why
