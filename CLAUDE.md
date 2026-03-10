@@ -1,0 +1,85 @@
+# Claude Code — Quality Contract
+
+## How the quality gate works
+
+A **PostToolUse hook** in `.claude/settings.json` runs `make check` automatically
+every time you edit or create a `.py` file. You do not need to run it manually —
+the hook handles it.
+
+If the hook **fails**, you must fix the issue before moving on. Do not proceed to
+the next task. Do not mark a task complete. Until the check passes, keep fixing.
+
+---
+
+## Fixing failures
+
+When `make check` fails:
+
+1. Read the full output — every line
+2. Run `make fix FILE=<filepath>` first (fixes formatting and safe ruff violations automatically)
+3. Wait for the hook to re-run on the next edit, or manually run `make check FILE=<filepath>`
+4. If still failing, fix the remaining issues manually
+5. Keep editing until the check passes
+
+Never ask the user whether to fix quality issues. Just fix them.
+
+---
+
+## Critical functions
+
+Before editing any function, check `CRITICALITY.md`.
+
+If the function is listed there:
+
+- Type annotations are **mandatory** — full input and return types
+- Docstring is **mandatory** — document contract, parameters, return value, and exceptions
+- Existing tests must still pass after your change
+- New behavior must have new tests
+
+Raise extra scrutiny on high fan-in functions. Many callers means a subtle
+behavior change can break things in non-obvious ways.
+
+---
+
+## Code style rules
+
+- Prefer early returns over nested conditionals
+- Extract helper functions rather than writing inline logic blocks
+- Keep functions under 30 lines of actual logic
+- Keep files under 300 SLOC — split at natural module boundaries
+- Name things for what they *are*, not what they *do* (nouns for data, verbs for actions)
+- No commented-out code — delete it, git has history
+
+---
+
+## What you must never do
+
+- Never silence mypy errors with `# type: ignore` without a comment explaining why
+- Never use `# noqa` without a comment explaining why
+- Never increase cyclomatic complexity without first asking if a refactor is possible
+- Never reduce test coverage — 80% is a floor, not a target
+
+---
+
+## Security rules
+
+- Never use `eval()`, `exec()`, or `pickle.loads()` on untrusted input
+- Never hardcode credentials — use environment variables
+- Never suppress bandit findings with `# nosec` without a comment explaining why
+- Never suppress detect-secrets findings without updating `.secrets.baseline`
+  and leaving a comment
+- Run `make pip-audit` after adding any new dependency before continuing work
+- If pip-audit reports a CVE, do not proceed — report it to the user immediately
+
+---
+
+## Running the full audit
+
+When starting work on an unfamiliar part of the codebase, run:
+
+```bash
+make audit
+```
+
+This regenerates `CRITICALITY.md` and tells you which functions are
+load-bearing before you touch anything.

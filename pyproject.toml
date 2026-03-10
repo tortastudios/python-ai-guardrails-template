@@ -1,0 +1,85 @@
+[project]
+name = "python-starter-template"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "bandit>=1.8.3",
+    "deptry>=0.24.0",
+    "detect-secrets>=1.5.0",
+    "mypy>=1.19.1",
+    "networkx>=3.4.2",
+    "pip-audit>=2.9.0",
+    "pyan3>=2.1.0",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "radon>=6.0.1",
+    "ruff>=0.15.5",
+    "vulture>=2.15",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "B",   # flake8-bugbear
+    "S",   # flake8-bandit (security)
+    "I",   # isort
+    "C90", # mccabe complexity
+    "N",   # pep8 naming
+    "UP",  # pyupgrade
+]
+ignore = [
+    "S101", # allow assert in tests
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "radon.*",
+    "pyan3.*",
+    "networkx.*",
+    "vulture.*",
+    "deptry.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+addopts = "--cov=src --cov-report=term-missing --cov-fail-under=80 -q"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["tests/*", "scripts/*"]
+
+[tool.radon]
+cc_min = "C"   # used by CLI; Makefile gates at B
+mi_min = "B"   # used by CLI; Makefile gates at A
+
+[tool.vulture]
+min_confidence = 80
+paths = ["src"]
+ignore_names = ["test_*", "setUp", "tearDown"]
+
+[tool.bandit]
+targets = ["src"]
+skips = []

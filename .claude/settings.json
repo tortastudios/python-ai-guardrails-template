@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_OUTPUT_PATH\" in *.py) make check $CLAUDE_TOOL_OUTPUT_PATH ;; *) echo 'Skipped (not a Python file)' ;; esac"
+          }
+        ]
+      }
+    ]
+  }
+}

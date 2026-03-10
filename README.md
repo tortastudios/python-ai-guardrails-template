@@ -1,0 +1,261 @@
+# Python AI Guardrails Starter Template
+
+AI coding assistants produce code faster than humans can review it. The only
+scalable solution is automated guardrails.
+
+This template enforces engineering discipline on every edit — whether the author
+is a human or a machine. Clone it, start building, and let the automation
+enforce quality at the speed AI generates code.
+
+Designed for AI-assisted development environments: Claude Code, Cursor, Copilot,
+or any workflow where an LLM writes the code and a human steers direction.
+
+## Why this exists
+
+The development model has changed.
+
+The old model:
+
+1. Human writes code
+2. Human reviews code
+3. Human maintains code
+
+The new model:
+
+1. AI writes code
+2. Human steers direction
+3. **Automation enforces quality**
+
+Step 3 is the gap. Most teams fill it with manual code review. That worked when
+humans wrote at human speed. It does not work when an AI generates hundreds of
+lines per minute.
+
+Code generated without constraints is fragile. Functions without type hints
+introduce silent bugs during refactoring. Untested code breaks without warning.
+Long, complex functions resist comprehension — by humans and by the AI itself on
+its next pass.
+
+This is not a model-specific problem. It is a guardrails problem. Language models
+optimize for the next token, not for maintainability. They produce reliable code
+only when the environment demands it.
+
+This template creates that environment.
+
+## The core idea
+
+Give the AI two things and it writes dramatically better code:
+
+1. **Clear rules** — explicit definitions of what "good" means in this codebase
+2. **Automated feedback loops** — immediate consequences when the code falls
+   short
+
+The feedback loop is tight. Every time code is written or edited, the quality
+gates run automatically. If a gate fails, the AI fixes the problem before moving
+on. No human intervention required.
+
+The result is not just code that passes checks. It is code that is typed, tested,
+simple, and secure from the first commit.
+
+## What success looks like
+
+Projects built with this template share several properties:
+
+- Every function is typed
+- Every change is tested
+- Complexity stays low
+- Security issues surface immediately
+- Dead code is caught and removed
+- AI-generated code remains maintainable over time
+
+## Developer workflow
+
+1. Describe the feature to your AI coding assistant
+2. Let it generate code
+3. The guardrails run automatically on every edit
+4. If a check fails, the AI fixes the issue
+5. Repeat until all checks pass
+6. Review the result and commit
+
+You steer. The AI builds. The automation keeps it honest.
+
+## Quick start
+
+```bash
+# Clone the template
+git clone <your-repo-url> my-project
+cd my-project
+
+# Install dependencies (requires uv — https://docs.astral.sh/uv/)
+uv sync
+
+# Run the quality checks
+make check
+
+# Run the application
+uv run python -m src.main
+
+# Run the full audit (criticality analysis + dead code + dependency hygiene)
+make audit
+```
+
+`uv` is a fast Python package manager that replaces pip and virtualenv. If you
+don't have it, install it from [docs.astral.sh/uv](https://docs.astral.sh/uv/).
+
+## What the guardrails catch
+
+When a check fails, the output is explicit:
+
+```
+src/foo.py:12: error: Function is missing a type annotation  [no-untyped-def]
+src/foo.py:34: C — cyclomatic complexity score C (threshold: B)
+FAIL: coverage 63% (minimum: 80%)
+```
+
+Every tool below catches a different class of problem. Together they cover
+types, complexity, tests, style, dead code, dependency hygiene, and security.
+
+### ruff
+
+Enforces consistent formatting and identifies common errors before they reach
+production. Auto-fixes most violations. Configured with pycodestyle, pyflakes,
+bugbear, bandit, isort, mccabe, naming, and pyupgrade rule sets.
+
+### mypy (strict mode)
+
+Verifies that type hints are correct. Strict mode requires every function to
+have full type annotations. This is the single highest-leverage guardrail — type
+hints prevent entire categories of bugs and make AI-generated code verifiable at
+a glance.
+
+Why strict: without it, mypy silently skips untyped functions. Strict mode
+closes that gap.
+
+### radon
+
+Measures code complexity using three metrics:
+
+- **Cyclomatic complexity** — how many paths through a function. Fails if any
+  function scores C or worse.
+- **Maintainability index** — an overall maintainability score per file. Fails
+  if any file drops below grade A.
+- **Halstead metrics** — estimates cognitive effort, difficulty, and expected
+  bugs. Fails if effort exceeds 50,000, difficulty exceeds 30, or estimated
+  bugs exceed 0.4 per function.
+
+AI models tend to generate long, complex functions. Radon forces decomposition
+into smaller, composable units.
+
+### pytest + coverage
+
+Runs the test suite and measures how much code is tested. Fails if coverage
+drops below 80%. The 80% threshold is a floor, not a target.
+
+Tests serve a second purpose in AI workflows: they anchor the model's output.
+When tests exist, the AI can verify its own work. Without them, correctness is
+unverifiable.
+
+### vulture
+
+Finds dead code — functions, variables, and imports that nothing references.
+AI assistants generate dead code frequently. Vulture keeps the codebase lean.
+
+### deptry
+
+Checks dependency hygiene. Catches packages imported but not declared in
+`pyproject.toml`, and packages declared but never imported.
+
+### bandit
+
+Static security analysis. Identifies common vulnerabilities: hardcoded
+passwords, use of `eval()`, insecure hash functions, weak cryptography. Runs
+at medium+ severity so only real issues surface.
+
+### pip-audit
+
+Scans installed dependencies against the OSV and PyPI Advisory databases for
+known CVEs. Runs on every check because new vulnerabilities are disclosed
+constantly. If a dependency has a known vulnerability, the build fails.
+
+### detect-secrets
+
+Prevents hardcoded credentials from landing in the repo. A `.secrets.baseline`
+file tracks reviewed false positives so the check does not produce noise.
+
+## Architectural awareness
+
+Most templates stop at linting. This one goes further.
+
+**pyan3 + networkx** build a call graph of the entire codebase and identify
+critical functions — the ones with high fan-in (many callers), high fan-out
+(many dependencies), or high betweenness centrality (bottleneck positions in
+the graph).
+
+The results are written to `CRITICALITY.md`. The AI reads this file before
+editing and applies higher scrutiny to critical functions: mandatory type
+annotations, mandatory docstrings, mandatory tests.
+
+This gives the AI something most linting tools do not: an understanding of
+which code is load-bearing and which code is peripheral. A change to a utility
+function used once is low risk. A change to a function called by fifteen others
+demands caution.
+
+Run `make criticality` to regenerate the report after structural changes.
+
+## How it steers Claude Code
+
+Two mechanisms create the feedback loop:
+
+1. **`CLAUDE.md`** — rules Claude reads at the start of every session. Defines
+   code style, quality expectations, and how to handle critical functions.
+
+2. **PostToolUse hook** (`.claude/settings.json`) — every time Claude edits or
+   creates a `.py` file, `make check` runs automatically. If it fails, Claude
+   fixes the issue before proceeding.
+
+The cycle: **write → check → fix → check → move on**. Code that does not pass
+the gates does not ship.
+
+## Project structure
+
+```
+.
+├── CLAUDE.md                    # Rules for Claude Code
+├── CRITICALITY.md               # Auto-generated critical function report
+├── Makefile                     # Quality gate commands
+├── README.md                    # This file
+├── pyproject.toml               # Project config, tool settings, dependencies
+├── .python-version              # Python 3.12
+├── .secrets.baseline            # Reviewed secrets baseline (committed)
+├── .claude/
+│   └── settings.json            # Claude Code hook configuration
+├── src/
+│   ├── __init__.py
+│   ├── py.typed                 # PEP 561 typed package marker
+│   └── main.py                  # Entry point
+├── tests/
+│   ├── __init__.py
+│   └── test_main.py             # Tests
+└── scripts/
+    ├── analyze_criticality.py   # Call graph → CRITICALITY.md
+    ├── check_halstead.py        # Halstead metric checker
+    └── check_secrets.py         # Detect-secrets baseline comparison
+```
+
+Application code lives in `src/`. Tests live in `tests/`. Scripts in `scripts/`
+support the quality gates and are not part of the application.
+
+## Commands
+
+| Command                      | What it does                                                      |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `make check`                 | Run all quality gates (ruff + mypy + radon + coverage + security) |
+| `make security`              | Run security gates only (bandit + pip-audit + detect-secrets)     |
+| `make check FILE=src/foo.py` | Run gates on a single file                                        |
+| `make check src/foo.py`      | Same as above — positional shorthand                              |
+| `make fix`                   | Auto-fix ruff violations and format code                          |
+| `make fix FILE=src/foo.py`   | Auto-fix a single file                                            |
+| `make audit`                 | Full project audit (criticality + dead code + deps)               |
+| `make criticality`           | Rebuild `CRITICALITY.md` from the call graph                      |
+| `make dead-code`             | Find unused code with vulture                                     |
+| `make deps`                  | Check for missing/unused dependencies with deptry                 |
+| `make help`                  | Show all available commands                                       |
