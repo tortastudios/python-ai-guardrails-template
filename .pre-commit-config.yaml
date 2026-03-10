@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: quality-gates
+        name: quality gates
+        entry: make check
+        language: system
+        types: [python]
+        pass_filenames: false

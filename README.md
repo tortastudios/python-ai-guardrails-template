@@ -78,6 +78,24 @@ Projects built with this template share several properties:
 
 You steer. The AI builds. The automation keeps it honest.
 
+### Workflow in practice
+
+Here is what a typical session looks like:
+
+1. You tell the AI: "Add a retry mechanism to the HTTP client."
+2. The AI writes the function. The PostToolUse hook fires `make check`.
+3. mypy reports a missing return type annotation. The AI adds it.
+4. The hook fires again. radon reports cyclomatic complexity grade C — too many
+   nested conditionals. The AI extracts a helper function.
+5. The hook fires again. Coverage dropped below 80%. The AI writes tests.
+6. The hook fires again. All checks pass. The AI moves on.
+7. You review the result. The code is typed, tested, simple, and secure.
+
+The key insight: **the AI never ships code below the quality floor**. Every
+edit triggers the gates. Every failure triggers a fix. By the time you review,
+the mundane quality issues are already resolved, and you can focus on whether
+the code does the right thing.
+
 ## Quick start
 
 ```bash
@@ -181,6 +199,59 @@ constantly. If a dependency has a known vulnerability, the build fails.
 Prevents hardcoded credentials from landing in the repo. A `.secrets.baseline`
 file tracks reviewed false positives so the check does not produce noise.
 
+## Guardrails in action: a real example
+
+This is not hypothetical. Here is a real violation caught and fixed during the
+development of this template.
+
+**Before** — `check_type_complexity.py` flags three violations in
+`scripts/check_secrets.py`:
+
+```
+scripts/check_secrets.py:46 — scan_target return type
+  dict[str, list[dict[str, str]]]
+  nesting_depth=3 (max 2), length=32
+
+scripts/check_secrets.py:56 — scan_results variable
+  dict[str, list[dict[str, str]]]
+  nesting_depth=3 (max 2), length=32
+
+scripts/check_secrets.py:60 — find_new_secrets parameter
+  dict[str, list[dict[str, str]]]
+  nesting_depth=3 (max 2), length=32
+```
+
+The annotation `dict[str, list[dict[str, str]]]` is technically correct but
+architecturally wrong. The data has an implied shape — each inner dict
+represents a secret finding with specific keys — but that shape lives nowhere
+in the code.
+
+**After** — the committed fix in `scripts/check_secrets.py`:
+
+```python
+class SecretFinding(TypedDict):
+    """A single secret finding from detect-secrets scan."""
+
+    hashed_secret: str
+    line_number: str
+    type: str
+
+type ScanResults = dict[str, list[SecretFinding]]
+```
+
+What improved:
+
+- The shape has a **name** — `SecretFinding` — that communicates what the data
+  represents
+- The keys are **documented** — a reader knows exactly what fields exist
+- The type is **reusable** — `ScanResults` replaces three identical annotations
+- mypy errors now reference **field names** instead of anonymous `dict[str, str]`
+
+This is the feedback loop in practice. The complexity checker fires, the AI
+reads the CLAUDE.md rules for choosing between dataclass/TypedDict/TypeAlias,
+picks TypedDict (because the data comes from a JSON API), and the fix lands
+in the same session.
+
 ## Why type annotation complexity matters
 
 mypy enforces that type annotations exist and are correct. It does not enforce
@@ -280,6 +351,67 @@ Two mechanisms create the feedback loop:
 The cycle: **write → check → fix → check → move on**. Code that does not pass
 the gates does not ship.
 
+## CI/CD enforcement
+
+The guardrails work locally during development. CI/CD ensures they also run on
+every push and pull request, so nothing bypasses the gates.
+
+### Pre-commit hook
+
+Install the hook once and it runs `make check` before every commit:
+
+```bash
+uv run pre-commit install
+```
+
+The configuration lives in `.pre-commit-config.yaml`. It delegates to the
+Makefile so there is exactly one definition of what "check" means.
+
+**Skip for a single commit** (use sparingly):
+
+```bash
+git commit --no-verify
+```
+
+**Remove the hook entirely:**
+
+```bash
+pre-commit uninstall
+```
+
+### GitHub Actions
+
+The workflow at `.github/workflows/quality.yml` runs `make check` on every push
+to `main` and every pull request targeting `main`. It installs `uv`, sets up
+Python 3.12, syncs dependencies, and runs the full quality gate.
+
+No secrets or special configuration are required — it works out of the box.
+
+**Skip for a single commit:**
+
+Add `[skip ci]` to the commit message.
+
+**Disable entirely:**
+
+Delete `.github/workflows/quality.yml`.
+
+### Other CI platforms
+
+The quality gates are CI-agnostic. Any platform that can install `uv` and run
+`make check` will work:
+
+```yaml
+# GitLab CI example
+quality:
+  script:
+    - curl -LsSf https://astral.sh/uv/install.sh | sh
+    - uv sync
+    - make check
+```
+
+The pattern is always the same: install `uv`, sync dependencies, run
+`make check`.
+
 ## Project structure
 
 ```
@@ -291,8 +423,12 @@ the gates does not ship.
 ├── pyproject.toml               # Project config, tool settings, dependencies
 ├── .python-version              # Python 3.12
 ├── .secrets.baseline            # Reviewed secrets baseline (committed)
+├── .pre-commit-config.yaml      # Pre-commit hook configuration
 ├── .claude/
 │   └── settings.json            # Claude Code hook configuration
+├── .github/
+│   └── workflows/
+│       └── quality.yml          # GitHub Actions CI workflow
 ├── src/
 │   ├── __init__.py
 │   ├── py.typed                 # PEP 561 typed package marker
